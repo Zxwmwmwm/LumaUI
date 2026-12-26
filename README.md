@@ -26,7 +26,7 @@ LumaUI adds no gameplay features of its own. Its Mods tab controls existing laun
 
 ## Install and use
 
-1. Download `LumaUI.levipack` from the [1.5.0 prerelease](https://github.com/Zxwmwmwm/LumaUI/releases/tag/v1.5.0) and import it in LeviLauncher's mod manager.
+1. Download `LumaUI.levipack` from the [latest release](https://github.com/Zxwmwmwm/LumaUI/releases/latest) and import it in LeviLauncher's mod manager.
 2. Enable LumaUI, start Minecraft, and tap the floating **L** button. Drag the button to reposition it.
 3. Open **Motion** to choose Fade, Portal, Elastic, or Scatter, and adjust depth, animation speed, and the background theme. Choose **Lava Lamp** for a flowing background, or **Pop**, **Trail**, or **Magnet** and touch or drag in the panel to interact; release Magnet to scatter the sparks; the **About** tab gives you extra open space. Use **Appearance** for colors and opacity, and **Effects** for glow strength, glow-follow, touch feedback, and frame pacing.
 4. Open **Mods** and choose **Modules** for live controls or **Installed** for next-launch controls. Choose **Pages**, **Vertical**, or **Sideways** to organize the list. Swipe to scroll (or change pages), tap a star to favorite a mod, and use **Favorites** to filter. Tap the search box to find a mod and use the gear button to open a module’s available settings.
@@ -41,7 +41,7 @@ Android 9 or newer and ARM64 are recommended. Adaptive color uses Android PixelC
 
 ## Versioning
 
-The first number changes when a Minecraft update breaks compatibility, the second for new features, and the third for bug fixes. This feature prerelease is **1.5.0**, following **1.4.0**.
+The first number changes when a Minecraft update breaks compatibility, the second for new features, and the third for bug fixes. This feature release is **1.5.0**, following **1.4.0**. See the [changelog](CHANGELOG.md) for release details.
 
 ## Build
 
