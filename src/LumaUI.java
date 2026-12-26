@@ -75,12 +75,12 @@ public final class LumaUI {
     detach(); attached=a;
     root=new FrameLayout(a); root.setClipChildren(false);
     panel=new Panel(a); panel.setVisibility(View.GONE);
-    integration=new LauncherMenuIntegration(a,new LauncherMenuIntegration.Host(){public void openLuma(){if(panel!=null&&!panel.shown&&hudEditor==null)panel.open();}public boolean lumaVisible(){return panel!=null&&panel.shown;}public void unavailable(String message){if(panel!=null){panel.prefs.edit().putInt("launcherIntegration",0).apply();android.widget.Toast.makeText(attached,message,android.widget.Toast.LENGTH_LONG).show();}}},panel.prefs.getInt("launcherIntegration",0),panel.palette[0],panel.palette[1]);
+    integration=new LauncherMenuIntegration(a,new LauncherMenuIntegration.Host(){public void openLuma(){if(panel!=null&&!panel.shown&&hudEditor==null)panel.open();}public boolean lumaVisible(){return panel!=null&&panel.shown;}public void unavailable(String message){if(panel!=null){panel.prefs.edit().putInt("launcherIntegration",0).apply();updateBubbleVisibility();android.widget.Toast.makeText(attached,message,android.widget.Toast.LENGTH_LONG).show();}}public void createSettings(android.widget.LinearLayout page){if(panel!=null)panel.createLauncherSettings(page);}},panel.prefs.getInt("launcherIntegration",0),panel.palette[0],panel.palette[1]);
     root.addView(panel, new FrameLayout.LayoutParams(-1,-1));
     bubble=new Bubble(a);
     int buttonSize=buttonSizeDp(a.getSharedPreferences("lumaui_settings",0).getInt("buttonSize",1));
     FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(a,buttonSize),dp(a,buttonSize), Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-    p.rightMargin=dp(a,12); root.addView(bubble,p);
+    p.rightMargin=dp(a,12); root.addView(bubble,p);updateBubbleVisibility();
     final FrameLayout host=root; final View button=bubble; final Panel sheet=panel;
     final SharedPreferences position=a.getSharedPreferences("lumaui_settings",0);
     button.setOnTouchListener(new View.OnTouchListener(){
@@ -106,6 +106,7 @@ public final class LumaUI {
     a.addContentView(root,new ViewGroup.LayoutParams(-1,-1));
     host.post(new Runnable(){public void run(){if(position.contains("buttonX")){button.setX(Math.max(0,Math.min(1,position.getFloat("buttonX",1)))*Math.max(0,host.getWidth()-button.getWidth()));button.setY(Math.max(0,Math.min(1,position.getFloat("buttonY",.5f)))*Math.max(0,host.getHeight()-button.getHeight()));}}});
   }
+  private static void updateBubbleVisibility(){if(bubble==null)return;int mode=integration==null?LauncherMenuIntegration.SEPARATE:integration.mode;boolean visible=BubblePolicy.show(mode,panel!=null&&panel.shown);if(mode!=LauncherMenuIntegration.SEPARATE)finishBubbleEffect();bubble.setVisibility(visible?View.VISIBLE:View.INVISIBLE);}
   private static int buttonSizeDp(int size){return size==0?40:size==2?56:48;}
   private static void finishBubbleEffect(){if(bubbleEffect!=null)bubbleEffect.finish();}
   private static void resizeBubble(final int selection){
@@ -122,7 +123,7 @@ public final class LumaUI {
     layout.width=wanted;layout.height=wanted;button.setLayoutParams(layout);
   }
   private static void revealBubble(int style,float speed){
-    if(root==null||bubble==null)return;finishBubbleEffect();bubble.setVisibility(View.VISIBLE);
+    if(root==null||bubble==null)return;finishBubbleEffect();if(integration!=null&&integration.mode!=LauncherMenuIntegration.SEPARATE){bubble.setVisibility(View.INVISIBLE);return;}bubble.setVisibility(View.VISIBLE);
     if(style==ButtonMotion.NONE||!android.animation.ValueAnimator.areAnimatorsEnabled()){bubble.setAlpha(1);bubble.setScaleX(1);bubble.setScaleY(1);return;}
     final FrameLayout host=root;final View button=bubble;int size=dp(button.getContext(),144);
     BubbleEffect effect=new BubbleEffect(button.getContext(),button,style,speed);bubbleEffect=effect;
@@ -275,16 +276,21 @@ public final class LumaUI {
     void initParts(float[] a,int color){a[0]=Color.red(color);a[1]=Color.green(color);a[2]=Color.blue(color);}
     int stepParts(float[] a,int color,float k){int[] b={Color.red(color),Color.green(color),Color.blue(color)};for(int i=0;i<3;i++){a[i]+=(b[i]-a[i])*k;if(Math.abs(a[i]-b[i])<.35f)a[i]=b[i];}return Color.rgb(Math.round(a[0]),Math.round(a[1]),Math.round(a[2]));}
     int alpha(int color,int a){return (color&0xffffff)|(Math.max(0,Math.min(255,a))<<24);}
-    void showIntegration(){String[] choices={"Separate (default)","Launcher shortcut", "Launcher style + shortcut", "Replace launcher menu"};int current=prefs.getInt("launcherIntegration",0);
-      new android.app.AlertDialog.Builder(getContext()).setTitle("Launcher integration").setSingleChoiceItems(choices,current,(dialog,which)->{prefs.edit().putInt("launcherIntegration",which).apply();if(integration!=null)integration.configure(which,palette[0],palette[1]);dialog.dismiss();invalidate();}).setNegativeButton("Cancel",null).show();}
+    void showIntegration(){String[] choices={"Separate (default)","Launcher settings tab", "Styled launcher + tab", "Replace launcher menu"};int current=prefs.getInt("launcherIntegration",0);
+      new android.app.AlertDialog.Builder(getContext()).setTitle("Launcher integration").setSingleChoiceItems(choices,current,(dialog,which)->{prefs.edit().putInt("launcherIntegration",which).apply();if(integration!=null)integration.configure(which,palette[0],palette[1]);updateBubbleVisibility();dialog.dismiss();invalidate();}).setNegativeButton("Cancel",null).show();}
     void showPresets(){String[] slots=new String[3];for(int i=0;i<3;i++)slots[i]="Preset "+(i+1)+(prefs.getBoolean(VisualPresets.prefix(i)+"saved",false)?" • saved":" • empty");
       new android.app.AlertDialog.Builder(getContext()).setTitle("Visual presets").setItems(slots,(dialog,slot)->presetActions(slot)).setNegativeButton("Cancel",null).show();}
     void presetActions(final int slot){String[] actions={"Load preset","Save current visuals"};new android.app.AlertDialog.Builder(getContext()).setTitle("Preset "+(slot+1)).setItems(actions,(d,action)->{if(action==0)loadPreset(slot);else if(prefs.getBoolean(VisualPresets.prefix(slot)+"saved",false))new android.app.AlertDialog.Builder(getContext()).setMessage("Replace this saved preset?").setPositiveButton("Replace",(dd,w)->savePreset(slot)).setNegativeButton("Cancel",null).show();else savePreset(slot);}).setNegativeButton("Cancel",null).show();}
     void savePreset(int slot){save();String prefix=VisualPresets.prefix(slot);android.content.SharedPreferences.Editor edit=prefs.edit();for(Map.Entry<String,Object> e:VisualPresets.snapshot(prefs.getAll()).entrySet())putVisual(edit,prefix+e.getKey(),e.getValue());edit.putBoolean(prefix+"saved",true).apply();android.widget.Toast.makeText(getContext(),"Preset saved",0).show();}
     void putVisual(android.content.SharedPreferences.Editor edit,String key,Object v){if(v instanceof Integer)edit.putInt(key,(Integer)v);else if(v instanceof Float)edit.putFloat(key,(Float)v);else if(v instanceof Boolean)edit.putBoolean(key,(Boolean)v);}
     void loadPreset(int slot){String prefix=VisualPresets.prefix(slot);if(!prefs.getBoolean(prefix+"saved",false)){android.widget.Toast.makeText(getContext(),"This preset is empty",0).show();return;}Map<String,?> all=prefs.getAll();android.content.SharedPreferences.Editor edit=prefs.edit();for(String key:VisualPresets.KEYS)if(all.containsKey(prefix+key))putVisual(edit,key,all.get(prefix+key));edit.apply();
-      palette[0]=prefs.getInt("accentColor",0xff9280ff);palette[1]=prefs.getInt("panelColor",0xff12141f);palette[2]=prefs.getInt("effectColor",0xff9280ff);loadColor(colorSlot);target[3]=prefs.getFloat("opacity",.92f);target[4]=prefs.getFloat("motion",.5f);target[5]=prefs.getFloat("glowStrength",.8f);
-      motionMode=Math.max(0,Math.min(5,prefs.getInt("motionMode",1)));backgroundBlend.select(motionMode);transitionStyle=Math.max(0,Math.min(3,prefs.getInt("transitionStyle",2)));depthMode=Math.max(0,Math.min(2,prefs.getInt("depthMode",2)));touchRipple=prefs.getBoolean("touchRipple",true);smoothBackground=prefs.getBoolean("smoothBackground",true);glowFollow=prefs.getBoolean("glowFollow",true);adaptiveColor=prefs.getBoolean("adaptiveColor",false);adaptiveValid=false;if(sampler!=null)sampler.stop();if(adaptiveColor)startAdaptive();buttonReturn=prefs.getInt("buttonReturn",1);buttonSize=prefs.getInt("buttonSize",1);buttonIcon=prefs.getInt("buttonIcon",0);pressStyle=prefs.getInt("pressStyle",2);resizeBubble(buttonSize);if(bubble!=null)bubble.invalidate();if(integration!=null)integration.configure(prefs.getInt("launcherIntegration",0),palette[0],palette[1]);invalidate();}
+      reloadVisualSettings();}
+    void reloadVisualSettings(){palette[0]=prefs.getInt("accentColor",0xff9280ff);palette[1]=prefs.getInt("panelColor",0xff12141f);palette[2]=prefs.getInt("effectColor",0xff9280ff);loadColor(colorSlot);target[3]=prefs.getFloat("opacity",.92f);target[4]=prefs.getFloat("motion",.5f);target[5]=prefs.getFloat("glowStrength",.8f);
+      motionMode=Math.max(0,Math.min(5,prefs.getInt("motionMode",1)));backgroundBlend.select(motionMode);transitionStyle=Math.max(0,Math.min(3,prefs.getInt("transitionStyle",2)));depthMode=Math.max(0,Math.min(2,prefs.getInt("depthMode",2)));touchRipple=prefs.getBoolean("touchRipple",true);smoothBackground=prefs.getBoolean("smoothBackground",true);glowFollow=prefs.getBoolean("glowFollow",true);adaptiveColor=prefs.getBoolean("adaptiveColor",false);adaptiveValid=false;if(sampler!=null)sampler.stop();if(adaptiveColor)startAdaptive();buttonReturn=prefs.getInt("buttonReturn",1);buttonSize=prefs.getInt("buttonSize",1);buttonIcon=prefs.getInt("buttonIcon",0);pressStyle=prefs.getInt("pressStyle",2);resizeBubble(buttonSize);if(bubble!=null)bubble.invalidate();performanceMode=prefs.getBoolean("performanceMode",false);if(sampler!=null)sampler.setInterval(performanceMode?4000:1000);if(integration!=null)integration.refreshStyle(palette[0],palette[1]);invalidate();}
+    void createLauncherSettings(android.widget.LinearLayout page){new LauncherLumaSettings(page,prefs,new LauncherLumaSettings.Host(){
+      public void refreshVisuals(){reloadVisualSettings();}public void integration(int mode){prefs.edit().putInt("launcherIntegration",mode).apply();if(integration!=null)integration.configure(mode,palette[0],palette[1]);updateBubbleVisibility();}
+      public void openFull(){if(integration!=null)integration.openLumaFromTab();}public void savePreset(int slot){Panel.this.savePreset(slot);}public void loadPreset(int slot){Panel.this.loadPreset(slot);}public void resetVisuals(){Panel.this.resetVisuals();if(integration!=null)integration.refreshStyle(palette[0],palette[1]);}
+    });}
     void resetVisuals(){palette[0]=0xff9280ff;palette[1]=0xff12141f;palette[2]=0xff9280ff;loadColor(0);target[3]=.92f;target[4]=.5f;target[5]=.8f;motionMode=1;backgroundBlend.select(1);for(PlayField field:playFields)field.pressed=false;depthMode=2;transitionStyle=2;touchRipple=true;smoothBackground=true;glowFollow=true;adaptiveColor=false;if(sampler!=null)sampler.stop();adaptiveValid=false;buttonReturn=1;buttonSize=1;buttonIcon=0;pressStyle=2;press.cancel();resetArmedUntil=0;save();resizeBubble(buttonSize);invalidate();}
     void round(Canvas c,float l,float t,float r,float b,float radius,int color){
       c.save();if(!suppressPress&&(r-l)<250*unit&&(b-t)<65*unit&&(b-t)>10*unit)pressTransform(c,l,t,r,b);
@@ -451,7 +457,7 @@ public final class LumaUI {
       } else if(tab==3){drawMods(c,ac);
       } else if(tab==6){drawHudEditor(c,ac);
       } else if(tab==5){drawButtonSettings(c,ac);
-      } else {float left=body+24*unit,right=x+w-32*unit;round(c,left,y+202*unit,right,y+243*unit,9*unit,alpha(ac,(int)(95*open)));text(c,"Launcher integration",left+10*unit,y+227*unit,12*unit,alpha(Color.WHITE,(int)(240*open)),true);text(c,"Separate / shortcut / style / replace",left,y+263*unit,10*unit,alpha(0xffa4a7bb,(int)(255*open)),false);text(c,"A little more you.",body+24*unit,y+92*unit,16*unit,alpha(Color.WHITE,(int)(255*open)),true);text(c,"A smooth, customizable interface.",body+24*unit,y+117*unit,11*unit,alpha(0xffa4a7bb,(int)(255*open)),false);text(c,"No gameplay features are included.",body+24*unit,y+138*unit,11*unit,alpha(0xffa4a7bb,(int)(255*open)),false);if(motionMode>=3)text(c,motionMode==3?"Tap the bubbles to pop them.":motionMode==4?"Draw a fading trail with your finger.":"Hold to gather the sparks; release to scatter them.",body+24*unit,y+170*unit,10*unit,alpha(ac,(int)(240*open)),false);}
+      } else {float left=body+24*unit,right=x+w-32*unit;round(c,left,y+202*unit,right,y+243*unit,9*unit,alpha(ac,(int)(95*open)));text(c,"Launcher integration",left+10*unit,y+227*unit,12*unit,alpha(Color.WHITE,(int)(240*open)),true);text(c,"Separate / settings tab / style / replace",left,y+263*unit,10*unit,alpha(0xffa4a7bb,(int)(255*open)),false);text(c,"A little more you.",body+24*unit,y+92*unit,16*unit,alpha(Color.WHITE,(int)(255*open)),true);text(c,"A smooth, customizable interface.",body+24*unit,y+117*unit,11*unit,alpha(0xffa4a7bb,(int)(255*open)),false);text(c,"No gameplay features are included.",body+24*unit,y+138*unit,11*unit,alpha(0xffa4a7bb,(int)(255*open)),false);if(motionMode>=3)text(c,motionMode==3?"Tap the bubbles to pop them.":motionMode==4?"Draw a fading trail with your finger.":"Hold to gather the sparks; release to scatter them.",body+24*unit,y+170*unit,10*unit,alpha(ac,(int)(240*open)),false);}
       c.restore();
       if(touchRipple&&tapAge<1f){c.save();Path clip=new Path();clip.addRoundRect(new RectF(x,y,x+w,y+h),20*unit,20*unit,Path.Direction.CW);c.clipPath(clip);
         float life=1f-tapAge,radius=(7+43*tapAge)*unit;Path wave=new Path();
@@ -470,7 +476,7 @@ public final class LumaUI {
     String hudStatus="";
     void beginHudEditor(){if(root==null||hudEditor!=null)return;try{
       final Panel self=this;hudEditor=HudEditor.start((Activity)getContext(),root,accent(),new Runnable(){public void run(){hudEditor=null;if(root!=null&&bubble!=null)revealBubble(self.buttonReturn,self.target[4]);}});
-      if(sampler!=null)sampler.stop();recycleWarp();shown=false;spring.reset(0);open=0;stopGesture();saveModOffset();removeCallbacks(syncRunnable);setVisibility(View.GONE);if(bubble!=null){bubble.setAlpha(1);bubble.setVisibility(View.VISIBLE);}hudStatus="";
+      if(sampler!=null)sampler.stop();recycleWarp();shown=false;spring.reset(0);open=0;stopGesture();saveModOffset();removeCallbacks(syncRunnable);setVisibility(View.GONE);if(bubble!=null){bubble.setAlpha(1);updateBubbleVisibility();}hudStatus="";
     }catch(Exception e){hudStatus="HUD editor unavailable in this launcher";announceForAccessibility(hudStatus);invalidate();}}
     void scatterInto(Canvas c,int id,float cx,float cy,float stage){if(transitionStyle!=3)return;int key=id+scatterSeed;float phase=TransitionMath.scatterPhase(key,shown?scatterProgress:open,stage),remain=1-phase;double direction=key*2.399963;
       float dx=(float)Math.cos(direction),dy=(float)Math.sin(direction);c.translate(dx*48*unit*remain,dy*38*unit*remain);c.rotate(dx*7*remain,cx,cy);c.scale(1+.30f*remain,.72f+.28f*phase,cx,cy);}

@@ -41,6 +41,15 @@ assert 'window.removeViewImmediate(tools)' in hud
 assert 'GUI ONLY  •  v1.5.0' in s
 assert 'LauncherMenuIntegration' in s and 'showIntegration()' in s and 'showPresets()' in s
 assert 'performanceMode?4000:1000' in s and 'performanceMode?200:smoothBackground?50:90' in s
+assert 'BubblePolicy.show(mode,panel!=null&&panel.shown)' in s
+assert 'if(integration!=null&&integration.mode!=LauncherMenuIntegration.SEPARATE)' in s
+launcher_tab=Path('src/LauncherSettingsTab.java').read_text()
+assert 'menu_settings_content' in launcher_tab and 'root.findViewById(settingsId)==host' in launcher_tab
+assert 'host.addView(page,new LinearLayout.LayoutParams(-1,-2))' in launcher_tab
+launcher_settings=Path('src/LauncherLumaSettings.java').read_text()
+for feature in ['accentColor','panelColor','effectColor','adaptiveColor','motionMode','transitionStyle','depthMode','motion','touchRipple','glowFollow','glowStrength','smoothBackground','performanceMode','pressStyle','buttonReturn','buttonSize','buttonIcon']:
+    assert '"'+feature+'"' in launcher_settings
+assert 'Open Luma menu' in launcher_settings and 'Separate Luma button' in launcher_settings
 import json
 assert json.loads(Path('manifest.json').read_text())['minecraft_versions']==[]
 print('UI snapshot, search, background and gesture lifecycle guards passed')
