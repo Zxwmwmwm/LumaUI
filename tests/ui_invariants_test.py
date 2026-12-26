@@ -38,4 +38,9 @@ assert 'scatterProgress=transitionStyle==3?0:1' in s and 'TransitionMath.visible
 hud=Path('src/HudEditor.java').read_text()
 assert 'TYPE_APPLICATION_PANEL' in hud and 'FLAG_NOT_TOUCH_MODAL' in hud and 'window.addView(tools,windowParams)' in hud
 assert 'window.removeViewImmediate(tools)' in hud
+assert 'GUI ONLY  •  v1.5.0' in s
+assert 'LauncherMenuIntegration' in s and 'showIntegration()' in s and 'showPresets()' in s
+assert 'performanceMode?4000:1000' in s and 'performanceMode?200:smoothBackground?50:90' in s
+import json
+assert json.loads(Path('manifest.json').read_text())['minecraft_versions']==[]
 print('UI snapshot, search, background and gesture lifecycle guards passed')

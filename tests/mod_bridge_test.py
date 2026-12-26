@@ -25,3 +25,14 @@ with tempfile.TemporaryDirectory() as temp:
  out=root/'classes';out.mkdir()
  subprocess.run(['javac','-encoding','UTF-8','-d',str(out),*map(str,(root/'src').rglob('*.java')),'src/ModBridge.java'],check=True)
  subprocess.run(['java','-cp',str(out),'luma.ui.ModBridgeTest'],check=True)
+# LeviLauncher 1.7.7 uses a boolean result and atomically renames manifests;
+# it has no legacy configFile field. Exercise the same UI bridge against that API.
+sources['org/levimc/launcher/core/mods/ModManager.java'] = '''package org.levimc.launcher.core.mods; import java.util.*; public class ModManager {static final ModManager I=new ModManager();public Mod mod=new Mod("p1",true);public boolean bound=true,write=true;public int changes;public static ModManager getInstance(){return I;}public Object getCurrentVersion(){return bound?this:null;}public List<Mod> getMods(){return Arrays.asList(mod);}public boolean setModEnabled(String id,boolean b){if(Thread.holdsLock(this))throw new AssertionError("workspace lock order");if(!write)return false;if(mod.id.equals(id)){mod.on=b;changes++;return true;}return false;}}'''
+with tempfile.TemporaryDirectory() as temp:
+ root=Path(temp)
+ for name,content in sources.items():
+  path=root/'src'/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(content)
+ out=root/'classes';out.mkdir()
+ subprocess.run(['javac','-encoding','UTF-8','-d',str(out),*map(str,(root/'src').rglob('*.java')),'src/ModBridge.java'],check=True)
+ subprocess.run(['java','-cp',str(out),'luma.ui.ModBridgeTest'],check=True)
+ print('Launcher 1.7.7 boolean manifest toggle facade passed')

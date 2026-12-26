@@ -88,19 +88,25 @@ final class ModBridge {
     }
     return false;
   }
+  private static boolean togglePackage(Row row,Method set,boolean reportsResult)throws Exception {
+    Object current=call(row.handle,"getMods");if(!(current instanceof List))return false;boolean present=false;
+    for(Object mod:(List<?>)current)if(row.id.equals(text(call(mod,"getId"),""))&&row.enabled==Boolean.TRUE.equals(call(mod,"isEnabled"))){present=true;break;}
+    if(!present)return false;boolean next=!row.enabled;Object result=set.invoke(row.handle,row.id,next);
+    if(reportsResult&&!Boolean.TRUE.equals(result))return false;
+    current=call(row.handle,"getMods");if(!(current instanceof List))return false;
+    for(Object mod:(List<?>)current)if(row.id.equals(text(call(mod,"getId"),"")))return Boolean.TRUE.equals(call(mod,"isEnabled"))==next&&(reportsResult||saved(row.handle,row.id,next));
+    return false;
+  }
   static boolean toggle(Row row){
     if(row==null)return false;try{
       boolean next=!row.enabled;
       if(!row.packageMod){row.handle.getClass().getMethod("applyEnabled",boolean.class).invoke(row.handle,next);return Boolean.TRUE.equals(call(row.handle,"isEnabled"))==next;}
-      // Installed native mods are launcher configuration, not live DLL unloading.
-      synchronized(row.handle){
-      Object current=call(row.handle,"getMods");if(!(current instanceof List))return false;boolean present=false;
-      for(Object mod:(List<?>)current)if(row.id.equals(text(call(mod,"getId"),""))&&row.enabled==Boolean.TRUE.equals(call(mod,"isEnabled"))){present=true;break;}
-      if(!present)return false;
-      Method set=row.handle.getClass().getMethod("setModEnabled",String.class,boolean.class);set.invoke(row.handle,row.id,next);
-      current=call(row.handle,"getMods");if(!(current instanceof List))return false;
-      for(Object mod:(List<?>)current)if(row.id.equals(text(call(mod,"getId"),"")))return Boolean.TRUE.equals(call(mod,"isEnabled"))==next&&saved(row.handle,row.id,next);
-      }
+      Method set=row.handle.getClass().getMethod("setModEnabled",String.class,boolean.class);
+      boolean reportsResult=set.getReturnType()==boolean.class||set.getReturnType()==Boolean.class;
+      // Newer launchers acquire a workspace lock before their own manager lock.
+      // Do not hold the manager monitor across that call (lock-order inversion).
+      if(reportsResult)return togglePackage(row,set,true);
+      synchronized(row.handle){return togglePackage(row,set,false);}
     }catch(Throwable ignored){}
     return false;
   }

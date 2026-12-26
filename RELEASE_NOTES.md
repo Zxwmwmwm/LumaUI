@@ -1,9 +1,9 @@
-## LumaUI 1.4.0 · Spatial color & motion refinements
+## LumaUI 1.5.0 prerelease · Launcher integration & presets
 
-- **Spatial adaptive color:** the panel now samples a low-resolution grid behind its position, so differently colored parts of the background tint corresponding parts of the panel. The grid is blurred and smoothly transitions; accents still use the overall color.
-- **HUD editor:** moved the toolbar into a touchable, non-modal application panel above the game. Use − / + on the selected launcher HUD element, drag the toolbar title to move it, and tap Done to exit. The launcher’s own HUD elements remain draggable.
-- **Elastic opening:** keeps rendering the live panel through the opening instead of switching from a frozen mesh at the end; the opening stretch is monotonic. This targets the reported jerk.
-- **Press feedback:** choose **Off**, **Soft**, or **Water** under **Button → Button press feedback**. Controls compress or squash and rebound when pressed, including the complete mod toggle. This is separate from touch ripples.
-- **Scatter:** each opening picks fresh directions and staggered entrances. Text reveals letter by letter as sections and controls settle into place.
+- **Minecraft compatibility:** the package has an empty Minecraft version list rather than limiting installation to 1.26.62; 26.70 is the current target. An unrestricted list does not guarantee compatibility with all Minecraft or launcher versions.
+- **Launcher menu integration:** choose **About → Launcher integration**. Keep Luma separate, add a navigation shortcut, style the launcher menu with Luma colors and a subtle entrance plus a shortcut, or open Luma in place of the launcher menu. Choose **Separate** to switch back. The launcher’s own controls and listeners remain its own; unsupported menu structures fall back to the separate Luma button.
+- **LeviLauncher 1.7.7 bridge:** supports the launcher’s newer installed-mod manifest-rename API while retaining the older saved-config path. Installed-mod switches apply on the next launch.
+- **Visual presets:** save and load three combinations of visual settings under **Appearance → Visual presets**. Existing presets ask before being overwritten.
+- **Performance mode:** enable under **Effects** to reduce redraws, Lava Lamp renders and adaptive-color sampling without discarding your chosen visuals.
 
-Adaptive sampling needs a compatible, accessible game SurfaceView and uses no recording or upload; unsupported surfaces fall back to manual colors. HUD editing depends on launcher internal APIs. Build and host/facade tests passed, but Android device testing is still needed to verify window layering, sampling alignment and animation feel.
+This is a prerelease for feedback. Launcher integration depends on internal launcher APIs; adaptive colors depend on a usable game SurfaceView and fall back to manual colors when unavailable.

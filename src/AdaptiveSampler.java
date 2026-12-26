@@ -12,13 +12,14 @@ import android.view.ViewGroup;
 final class AdaptiveSampler {
   interface Result {void colors(int[] pixels);void unavailable();}
   private final Activity activity;private final View anchor;private final Result callback;private final Handler handler=new Handler(Looper.getMainLooper());
-  private boolean running,pending;private int generation;private float x,y,w,h;
+  private long interval=1000;private boolean running,pending;private int generation;private float x,y,w,h;
   AdaptiveSampler(Activity a,View anchor,Result r){activity=a;this.anchor=anchor;callback=r;}
+  void setInterval(long millis){interval=Math.max(1000,millis);}
   void start(){if(running)return;running=true;generation++;handler.post(tick);}
   void stop(){running=false;generation++;handler.removeCallbacks(tick);}
   void bounds(float x,float y,float w,float h){this.x=x;this.y=y;this.w=w;this.h=h;}
   private final Runnable tick=new Runnable(){public void run(){sample();}};
-  private void later(){if(running){handler.removeCallbacks(tick);handler.postDelayed(tick,1000);}}
+  private void later(){if(running){handler.removeCallbacks(tick);handler.postDelayed(tick,interval);}}
   private static SurfaceView largest(View v,SurfaceView best){
     if(v instanceof SurfaceView&&v.isShown()&&v.getWidth()>20&&v.getHeight()>20){SurfaceView s=(SurfaceView)v;if(best==null||(long)s.getWidth()*s.getHeight()>(long)best.getWidth()*best.getHeight())best=s;}
     if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)best=largest(g.getChildAt(i),best);}return best;

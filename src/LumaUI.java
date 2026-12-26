@@ -41,6 +41,7 @@ public final class LumaUI {
   private static View bubble;
   private static BubbleEffect bubbleEffect;
   private static HudEditor hudEditor;
+  private static LauncherMenuIntegration integration;
   private static final Runnable monitor = new Runnable() {
     public void run() {
       if (!enabled) return;
@@ -53,15 +54,17 @@ public final class LumaUI {
           field.setAccessible(true);
           Activity a = (Activity)field.get(manager);
           if (a != null && !a.isFinishing() && a != attached) attach(a);
+          if(integration!=null&&hudEditor==null)integration.tick(manager);
         }
       } catch (Throwable ignored) { }
-      MAIN.postDelayed(this, 1000);
+      MAIN.postDelayed(this, integration!=null&&integration.mode!=LauncherMenuIntegration.SEPARATE?200:1000);
     }
   };
   public static void start() { MAIN.post(new Runnable(){ public void run(){ if (!enabled) { enabled=true; monitor.run(); } }}); }
   public static void stop() { MAIN.post(new Runnable(){ public void run(){ enabled=false; MAIN.removeCallbacks(monitor); detach(); }}); }
   private static void detach() {
     finishBubbleEffect();
+    if(integration!=null){integration.reset();integration=null;}
     if(hudEditor!=null){hudEditor.close(false);hudEditor=null;}
     if (panel != null) panel.release();
     if (root != null && root.getParent() instanceof ViewGroup) ((ViewGroup)root.getParent()).removeView(root);
@@ -72,6 +75,7 @@ public final class LumaUI {
     detach(); attached=a;
     root=new FrameLayout(a); root.setClipChildren(false);
     panel=new Panel(a); panel.setVisibility(View.GONE);
+    integration=new LauncherMenuIntegration(a,new LauncherMenuIntegration.Host(){public void openLuma(){if(panel!=null&&!panel.shown&&hudEditor==null)panel.open();}public boolean lumaVisible(){return panel!=null&&panel.shown;}public void unavailable(String message){if(panel!=null){panel.prefs.edit().putInt("launcherIntegration",0).apply();android.widget.Toast.makeText(attached,message,android.widget.Toast.LENGTH_LONG).show();}}},panel.prefs.getInt("launcherIntegration",0),panel.palette[0],panel.palette[1]);
     root.addView(panel, new FrameLayout.LayoutParams(-1,-1));
     bubble=new Bubble(a);
     int buttonSize=buttonSizeDp(a.getSharedPreferences("lumaui_settings",0).getInt("buttonSize",1));
@@ -160,7 +164,7 @@ public final class LumaUI {
     final Map<String,Float> switchValues=new HashMap<>();
     final Runnable syncRunnable=new Runnable(){public void run(){if(modReleased||!shown||tab!=3)return;
       if(!modBusy){if(modPackages)refreshPackagesQuietly();else syncModuleRows();}postDelayed(this,modPackages?4000:1200);}};
-    float open=0, tabMotion=0,scatterProgress=1; boolean shown=false, touchRipple=true, smoothBackground=true, glowFollow=true,adaptiveColor=false,adaptiveValid=false; int tab=3, active=-1, motionMode=1, colorSlot=0, depthMode=2, transitionStyle=2,buttonReturn=1,buttonSize=1,buttonIcon=0,pressStyle=2;
+    float open=0, tabMotion=0,scatterProgress=1; boolean shown=false, touchRipple=true, smoothBackground=true, glowFollow=true,adaptiveColor=false,adaptiveValid=false,performanceMode=false; int tab=3, active=-1, motionMode=1, colorSlot=0, depthMode=2, transitionStyle=2,buttonReturn=1,buttonSize=1,buttonIcon=0,pressStyle=2;
     final TransitionMath.Spring spring=new TransitionMath.Spring();final PressMotion press=new PressMotion();boolean suppressPress; float tapAge=1f,tapX,tapY; long resetArmedUntil;
     final LavaField lava=new LavaField();final int[] lavaPixels=new int[112*64];Bitmap lavaBitmap;long lavaRendered;
     AdaptiveSampler sampler;final AdaptiveGrid adaptiveGrid=new AdaptiveGrid();Bitmap adaptiveBitmap;int adaptiveTargetPanel=0xff12141f,adaptiveTargetAccent=0xff9280ff,adaptivePanel=0xff12141f,adaptiveAccent=0xff9280ff;String adaptiveStatus="";final float[] adaptivePanelParts=new float[3],adaptiveAccentParts=new float[3];
@@ -172,7 +176,7 @@ public final class LumaUI {
       palette[1]=prefs.getInt("panelColor",0xff12141f); palette[2]=prefs.getInt("effectColor",0xff9280ff);
       motionMode=Math.max(0,Math.min(5,prefs.getInt("motionMode",prefs.getBoolean("bubbles",true)?1:0)));backgroundBlend=new BackgroundBlend(motionMode);
       transitionStyle=Math.max(0,Math.min(3,prefs.getInt("transitionStyle",prefs.getBoolean("portalTransition",true)?2:0)));
-      depthMode=Math.max(0,Math.min(2,prefs.getInt("depthMode",2)));touchRipple=prefs.getBoolean("touchRipple",true);smoothBackground=prefs.getBoolean("smoothBackground",true);glowFollow=prefs.getBoolean("glowFollow",true);adaptiveColor=prefs.getBoolean("adaptiveColor",false);
+      depthMode=Math.max(0,Math.min(2,prefs.getInt("depthMode",2)));touchRipple=prefs.getBoolean("touchRipple",true);smoothBackground=prefs.getBoolean("smoothBackground",true);glowFollow=prefs.getBoolean("glowFollow",true);adaptiveColor=prefs.getBoolean("adaptiveColor",false);performanceMode=prefs.getBoolean("performanceMode",false);
       buttonReturn=Math.max(0,Math.min(3,prefs.getInt("buttonReturn",1)));buttonSize=Math.max(0,Math.min(2,prefs.getInt("buttonSize",1)));buttonIcon=Math.max(0,Math.min(2,prefs.getInt("buttonIcon",0)));pressStyle=Math.max(0,Math.min(2,prefs.getInt("pressStyle",2)));
       tab=Math.max(0,Math.min(6,prefs.getInt("lastTab",3)));tabMotion=navIndex(tab);modPackages=prefs.getBoolean("modPackages",false);
       modPages.set(false,prefs.getInt("modulePage",0));modPages.set(true,prefs.getInt("packagePage",0));modPage=modPages.get(modPackages);
@@ -267,10 +271,20 @@ public final class LumaUI {
     void save(){recordColor();prefs.edit().putInt("accentColor",palette[0]).putInt("panelColor",palette[1]).putInt("effectColor",palette[2]).putFloat("opacity",target[3]).putFloat("motion",target[4]).putInt("motionMode",motionMode).putBoolean("portalTransition",transitionStyle!=0).putInt("transitionStyle",transitionStyle).putInt("depthMode",depthMode).putBoolean("touchRipple",touchRipple).putBoolean("smoothBackground",smoothBackground).putBoolean("glowFollow",glowFollow).putBoolean("adaptiveColor",adaptiveColor).putFloat("glowStrength",target[5]).putInt("buttonReturn",buttonReturn).putInt("buttonSize",buttonSize).putInt("buttonIcon",buttonIcon).putInt("pressStyle",pressStyle).apply();if(bubble!=null)bubble.invalidate();}
     int panelColor(){return adaptiveColor&&adaptiveValid?adaptivePanel:palette[1];}
     int accent(){return adaptiveColor&&adaptiveValid?adaptiveAccent:colorSlot==0?Color.rgb((int)(shownValue[0]*255),(int)(shownValue[1]*255),(int)(shownValue[2]*255)):palette[0];}
-    void startAdaptive(){if(!adaptiveColor||!shown)return;if(sampler==null)sampler=new AdaptiveSampler((Activity)getContext(),this,new AdaptiveSampler.Result(){public void colors(int[] pixels){if(!shown||!adaptiveColor)return;int c=AdaptiveColor.average(pixels);adaptiveTargetPanel=AdaptiveColor.panel(c);adaptiveTargetAccent=AdaptiveColor.accent(c);if(!adaptiveValid){adaptivePanel=palette[1];adaptiveAccent=palette[0];initParts(adaptivePanelParts,adaptivePanel);initParts(adaptiveAccentParts,adaptiveAccent);adaptiveGrid.reset(palette[1]);adaptiveBitmap=null;}adaptiveGrid.accept(pixels);adaptiveValid=true;adaptiveStatus="";invalidate();}public void unavailable(){if(!shown||!adaptiveColor)return;adaptiveValid=false;adaptiveStatus="Game surface unavailable";invalidate();}});sampler.start();}
+    void startAdaptive(){if(!adaptiveColor||!shown)return;if(sampler==null)sampler=new AdaptiveSampler((Activity)getContext(),this,new AdaptiveSampler.Result(){public void colors(int[] pixels){if(!shown||!adaptiveColor)return;int c=AdaptiveColor.average(pixels);adaptiveTargetPanel=AdaptiveColor.panel(c);adaptiveTargetAccent=AdaptiveColor.accent(c);if(!adaptiveValid){adaptivePanel=palette[1];adaptiveAccent=palette[0];initParts(adaptivePanelParts,adaptivePanel);initParts(adaptiveAccentParts,adaptiveAccent);adaptiveGrid.reset(palette[1]);adaptiveBitmap=null;}adaptiveGrid.accept(pixels);adaptiveValid=true;adaptiveStatus="";invalidate();}public void unavailable(){if(!shown||!adaptiveColor)return;adaptiveValid=false;adaptiveStatus="Game surface unavailable";invalidate();}});sampler.setInterval(performanceMode?4000:1000);sampler.start();}
     void initParts(float[] a,int color){a[0]=Color.red(color);a[1]=Color.green(color);a[2]=Color.blue(color);}
     int stepParts(float[] a,int color,float k){int[] b={Color.red(color),Color.green(color),Color.blue(color)};for(int i=0;i<3;i++){a[i]+=(b[i]-a[i])*k;if(Math.abs(a[i]-b[i])<.35f)a[i]=b[i];}return Color.rgb(Math.round(a[0]),Math.round(a[1]),Math.round(a[2]));}
     int alpha(int color,int a){return (color&0xffffff)|(Math.max(0,Math.min(255,a))<<24);}
+    void showIntegration(){String[] choices={"Separate (default)","Launcher shortcut", "Launcher style + shortcut", "Replace launcher menu"};int current=prefs.getInt("launcherIntegration",0);
+      new android.app.AlertDialog.Builder(getContext()).setTitle("Launcher integration").setSingleChoiceItems(choices,current,(dialog,which)->{prefs.edit().putInt("launcherIntegration",which).apply();if(integration!=null)integration.configure(which,palette[0],palette[1]);dialog.dismiss();invalidate();}).setNegativeButton("Cancel",null).show();}
+    void showPresets(){String[] slots=new String[3];for(int i=0;i<3;i++)slots[i]="Preset "+(i+1)+(prefs.getBoolean(VisualPresets.prefix(i)+"saved",false)?" • saved":" • empty");
+      new android.app.AlertDialog.Builder(getContext()).setTitle("Visual presets").setItems(slots,(dialog,slot)->presetActions(slot)).setNegativeButton("Cancel",null).show();}
+    void presetActions(final int slot){String[] actions={"Load preset","Save current visuals"};new android.app.AlertDialog.Builder(getContext()).setTitle("Preset "+(slot+1)).setItems(actions,(d,action)->{if(action==0)loadPreset(slot);else if(prefs.getBoolean(VisualPresets.prefix(slot)+"saved",false))new android.app.AlertDialog.Builder(getContext()).setMessage("Replace this saved preset?").setPositiveButton("Replace",(dd,w)->savePreset(slot)).setNegativeButton("Cancel",null).show();else savePreset(slot);}).setNegativeButton("Cancel",null).show();}
+    void savePreset(int slot){save();String prefix=VisualPresets.prefix(slot);android.content.SharedPreferences.Editor edit=prefs.edit();for(Map.Entry<String,Object> e:VisualPresets.snapshot(prefs.getAll()).entrySet())putVisual(edit,prefix+e.getKey(),e.getValue());edit.putBoolean(prefix+"saved",true).apply();android.widget.Toast.makeText(getContext(),"Preset saved",0).show();}
+    void putVisual(android.content.SharedPreferences.Editor edit,String key,Object v){if(v instanceof Integer)edit.putInt(key,(Integer)v);else if(v instanceof Float)edit.putFloat(key,(Float)v);else if(v instanceof Boolean)edit.putBoolean(key,(Boolean)v);}
+    void loadPreset(int slot){String prefix=VisualPresets.prefix(slot);if(!prefs.getBoolean(prefix+"saved",false)){android.widget.Toast.makeText(getContext(),"This preset is empty",0).show();return;}Map<String,?> all=prefs.getAll();android.content.SharedPreferences.Editor edit=prefs.edit();for(String key:VisualPresets.KEYS)if(all.containsKey(prefix+key))putVisual(edit,key,all.get(prefix+key));edit.apply();
+      palette[0]=prefs.getInt("accentColor",0xff9280ff);palette[1]=prefs.getInt("panelColor",0xff12141f);palette[2]=prefs.getInt("effectColor",0xff9280ff);loadColor(colorSlot);target[3]=prefs.getFloat("opacity",.92f);target[4]=prefs.getFloat("motion",.5f);target[5]=prefs.getFloat("glowStrength",.8f);
+      motionMode=Math.max(0,Math.min(5,prefs.getInt("motionMode",1)));backgroundBlend.select(motionMode);transitionStyle=Math.max(0,Math.min(3,prefs.getInt("transitionStyle",2)));depthMode=Math.max(0,Math.min(2,prefs.getInt("depthMode",2)));touchRipple=prefs.getBoolean("touchRipple",true);smoothBackground=prefs.getBoolean("smoothBackground",true);glowFollow=prefs.getBoolean("glowFollow",true);adaptiveColor=prefs.getBoolean("adaptiveColor",false);adaptiveValid=false;if(sampler!=null)sampler.stop();if(adaptiveColor)startAdaptive();buttonReturn=prefs.getInt("buttonReturn",1);buttonSize=prefs.getInt("buttonSize",1);buttonIcon=prefs.getInt("buttonIcon",0);pressStyle=prefs.getInt("pressStyle",2);resizeBubble(buttonSize);if(bubble!=null)bubble.invalidate();if(integration!=null)integration.configure(prefs.getInt("launcherIntegration",0),palette[0],palette[1]);invalidate();}
     void resetVisuals(){palette[0]=0xff9280ff;palette[1]=0xff12141f;palette[2]=0xff9280ff;loadColor(0);target[3]=.92f;target[4]=.5f;target[5]=.8f;motionMode=1;backgroundBlend.select(1);for(PlayField field:playFields)field.pressed=false;depthMode=2;transitionStyle=2;touchRipple=true;smoothBackground=true;glowFollow=true;adaptiveColor=false;if(sampler!=null)sampler.stop();adaptiveValid=false;buttonReturn=1;buttonSize=1;buttonIcon=0;pressStyle=2;press.cancel();resetArmedUntil=0;save();resizeBubble(buttonSize);invalidate();}
     void round(Canvas c,float l,float t,float r,float b,float radius,int color){
       c.save();if(!suppressPress&&(r-l)<250*unit&&(b-t)<65*unit&&(b-t)>10*unit)pressTransform(c,l,t,r,b);
@@ -359,7 +373,7 @@ public final class LumaUI {
           c.save();c.rotate(phaseTime*35,cx,cy);p.setStrokeWidth(unit);p.setColor(alpha(ac,(int)(115*halo)));c.drawOval(new RectF(cx-rx*1.05f,cy-ry*.65f,cx+rx*1.05f,cy+ry*.65f),p);c.restore();p.setStyle(Paint.Style.FILL);
         }else drawPanel(c,W,H,originX,originY,ac,true);
       }
-      if(anim)postInvalidateOnAnimation();else if(shown&&motionMode!=0){if(smoothBackground)postInvalidateOnAnimation();else postInvalidateDelayed(33);}else last=0;
+      if(anim){if(performanceMode)postInvalidateDelayed(33);else postInvalidateOnAnimation();}else if(shown&&motionMode!=0){if(performanceMode)postInvalidateDelayed(67);else if(smoothBackground)postInvalidateOnAnimation();else postInvalidateDelayed(33);}else last=0;
     }
     // Transition snapshots are immutable until the animation ends. Reusing a
     // mutable bitmap while Android's render thread is reading it can flicker.
@@ -388,7 +402,7 @@ public final class LumaUI {
       float menuY=y+83*unit; round(c,x+12*unit,menuY+tabMotion*40*unit,x+side-12*unit,menuY+35*unit+tabMotion*40*unit,10*unit,alpha(ac,(int)(45*open)));
       round(c,x+12*unit,menuY+tabMotion*40*unit+8*unit,x+15*unit,menuY+tabMotion*40*unit+28*unit,2*unit,alpha(ac,(int)(220*open)));
       String[] tabs={"Mods","Appearance","Motion","Effects","HUD Editor","About","Button"}; for(int i=0;i<7;i++){boolean selected=navTab(i)==tab;int co=selected?0xfff5f4ff:0xff979aaa;c.save();scatterInto(c,i+3,x+24*unit,menuY+(i*40+24)*unit,.03f);text(c,tabs[i],x+24*unit,menuY+(i*40+24)*unit,13*unit,alpha(co,(int)(255*open)),selected);c.restore();}
-      text(c,"GUI ONLY  •  v1.4.0",x+20*unit,y+h-20*unit,9*unit,alpha(0xff85899e,(int)(220*open)),false);
+      text(c,"GUI ONLY  •  v1.5.0",x+20*unit,y+h-20*unit,9*unit,alpha(0xff85899e,(int)(220*open)),false);
       p.setColor(alpha(0xff6f7080,(int)(65*open)));p.setStrokeWidth(unit);c.drawLine(body,y+18*unit,body,y+h-18*unit,p);
       text(c,tab==0?"Appearance":tab==1?"Motion":tab==2?"Effects":tab==3?"Mods":tab==4?"About":tab==5?"Button":"HUD Editor",body+24*unit,y+38*unit,21*unit,alpha(Color.WHITE,(int)(255*open)),true);
       round(c,x+w-48*unit,y+14*unit,x+w-15*unit,y+47*unit,10*unit,alpha(0xff777b94,(int)(38*open)));
@@ -405,6 +419,7 @@ public final class LumaUI {
         float adaptiveRight=x+w-32*unit;text(c,"Adaptive",adaptiveRight-134*unit,y+119*unit,10*unit,alpha(0xffe4e5f0,(int)(255*open)),true);round(c,adaptiveRight-55*unit,y+104*unit,adaptiveRight,y+128*unit,8*unit,alpha(adaptiveColor?ac:0xff505365,(int)(100*open)));text(c,adaptiveColor?"ON":"OFF",adaptiveRight-43*unit,y+121*unit,10*unit,alpha(Color.WHITE,(int)(255*open)),true);
         float by=y+132*unit;int[] cs={0xff9280ff,0xff54d7d2,0xfffd87a5,0xffffbe69,0xff12141f};for(int i=0;i<5;i++)round(c,body+(24+i*34)*unit,by,body+(48+i*34)*unit,by+24*unit,8*unit,alpha(cs[i],(int)(255*open)));
         for(int i=0;i<4;i++) slider(c,i,y+(184+i*51)*unit,open);
+        round(c,body+24*unit,y+370*unit,x+w-32*unit,y+402*unit,9*unit,alpha(ac,(int)(90*open)));text(c,"Visual presets  •  save / load",body+34*unit,y+391*unit,11*unit,alpha(Color.WHITE,(int)(240*open)),true);
       } else if(tab==1){text(c,"SMOOTH BY DESIGN",body+24*unit,y+62*unit,9*unit,alpha(ac,(int)(255*open)),true);text(c,"Animation speed",body+24*unit,y+98*unit,14*unit,alpha(Color.WHITE,(int)(255*open)),true);text(c,"Controls transitions and background motion.",body+24*unit,y+118*unit,10*unit,alpha(0xffa4a7bb,(int)(255*open)),false);slider(c,4,y+163*unit,open);
         text(c,"Background animation",body+24*unit,y+222*unit,12*unit,alpha(0xffe4e5f0,(int)(255*open)),true);
         float segLeft=body+24*unit,segW=(x+w-32*unit-segLeft)/3f;String[] modes={"Off","Lava Lamp","Space","Pop","Trail","Magnet"};
@@ -428,14 +443,15 @@ public final class LumaUI {
         text(c,"Background frame pacing",body+24*unit,y+282*unit,12*unit,alpha(0xffe4e5f0,(int)(255*open)),true);
         float left=body+24*unit,half=(right-left)/2f;String[] frames={"Eco","Smooth"};
         for(int i=0;i<2;i++){boolean selected=(i==1)==smoothBackground;float sl=left+i*half;round(c,sl,y+290*unit,sl+half-5*unit,y+320*unit,9*unit,alpha(selected?ac:0xff505365,(int)((selected?100:50)*open)));text(c,frames[i],sl+9*unit,y+310*unit,10*unit,alpha(Color.WHITE,(int)(240*open)),selected);}
-        text(c,"Eco reduces background redraws; transitions stay smooth.",body+24*unit,y+338*unit,10*unit,alpha(0xffa4a7bb,(int)(255*open)),false);
+        text(c,"Performance mode",body+24*unit,y+341*unit,11*unit,alpha(0xffe4e5f0,(int)(255*open)),true);
+        round(c,right-56*unit,y+322*unit,right,y+347*unit,8*unit,alpha(performanceMode?ac:0xff505365,(int)(100*open)));text(c,performanceMode?"ON":"OFF",right-43*unit,y+339*unit,10*unit,alpha(Color.WHITE,(int)(255*open)),true);
         boolean armed=android.os.SystemClock.uptimeMillis()<resetArmedUntil;
         round(c,left,y+352*unit,right,y+384*unit,9*unit,alpha(armed?0xffe27878:0xff505365,(int)((armed?100:50)*open)));
         text(c,armed?"Tap again to reset visual settings":"Reset visual settings",left+10*unit,y+373*unit,10*unit,alpha(Color.WHITE,(int)(240*open)),armed);
       } else if(tab==3){drawMods(c,ac);
       } else if(tab==6){drawHudEditor(c,ac);
       } else if(tab==5){drawButtonSettings(c,ac);
-      } else {text(c,"A little more you.",body+24*unit,y+92*unit,16*unit,alpha(Color.WHITE,(int)(255*open)),true);text(c,"A smooth, customizable interface.",body+24*unit,y+117*unit,11*unit,alpha(0xffa4a7bb,(int)(255*open)),false);text(c,"No gameplay features are included.",body+24*unit,y+138*unit,11*unit,alpha(0xffa4a7bb,(int)(255*open)),false);if(motionMode>=3)text(c,motionMode==3?"Tap the bubbles to pop them.":motionMode==4?"Draw a fading trail with your finger.":"Hold to gather the sparks; release to scatter them.",body+24*unit,y+170*unit,10*unit,alpha(ac,(int)(240*open)),false);}
+      } else {float left=body+24*unit,right=x+w-32*unit;round(c,left,y+202*unit,right,y+243*unit,9*unit,alpha(ac,(int)(95*open)));text(c,"Launcher integration",left+10*unit,y+227*unit,12*unit,alpha(Color.WHITE,(int)(240*open)),true);text(c,"Separate / shortcut / style / replace",left,y+263*unit,10*unit,alpha(0xffa4a7bb,(int)(255*open)),false);text(c,"A little more you.",body+24*unit,y+92*unit,16*unit,alpha(Color.WHITE,(int)(255*open)),true);text(c,"A smooth, customizable interface.",body+24*unit,y+117*unit,11*unit,alpha(0xffa4a7bb,(int)(255*open)),false);text(c,"No gameplay features are included.",body+24*unit,y+138*unit,11*unit,alpha(0xffa4a7bb,(int)(255*open)),false);if(motionMode>=3)text(c,motionMode==3?"Tap the bubbles to pop them.":motionMode==4?"Draw a fading trail with your finger.":"Hold to gather the sparks; release to scatter them.",body+24*unit,y+170*unit,10*unit,alpha(ac,(int)(240*open)),false);}
       c.restore();
       if(touchRipple&&tapAge<1f){c.save();Path clip=new Path();clip.addRoundRect(new RectF(x,y,x+w,y+h),20*unit,20*unit,Path.Direction.CW);c.clipPath(clip);
         float life=1f-tapAge,radius=(7+43*tapAge)*unit;Path wave=new Path();
@@ -480,7 +496,7 @@ public final class LumaUI {
         int effect=adaptiveColor&&adaptiveValid?adaptiveAccent:palette[2]; float seconds=phaseTime;
         if(mode==1){
           long now=android.os.SystemClock.uptimeMillis();
-          if(lavaBitmap==null||now-lavaRendered>=(smoothBackground?50:90)){
+          if(lavaBitmap==null||now-lavaRendered>=(performanceMode?200:smoothBackground?50:90)){
             lava.render(lavaPixels,112,64,effect);try{lavaBitmap=Bitmap.createBitmap(lavaPixels,112,64,Bitmap.Config.ARGB_8888);lavaRendered=now;}catch(OutOfMemoryError ignored){}
           }
           if(lavaBitmap!=null){p.setStyle(Paint.Style.FILL);p.setColor(Color.WHITE);p.setFilterBitmap(true);p.setAlpha((int)(255*fade));c.drawBitmap(lavaBitmap,null,new RectF(body,y,x+w,y+h),p);p.setAlpha(255);}
@@ -623,6 +639,9 @@ public final class LumaUI {
           if(py>=y+166*unit&&py<=y+342*unit&&!modBusy){stopGesture();modGesture=true;modDragging=false;gestureX=px;gestureY=py;gestureOffset=modOffset;modVelocity=VelocityTracker.obtain();modVelocity.addMovement(e);return true;}
           if(modLayout==0&&py>=y+367*unit&&py<=y+399*unit){if(px>=right-135*unit&&px<right-73*unit)modPage=Math.max(0,modPage-1);else if(px>=right-68*unit)modPage=Math.min(Math.max(0,(modRows.size()-1)/4),modPage+1);saveModPage();startListAnimation();return true;}
         }
+        if(tab==4&&px>=left&&px<=right&&py>=y+202*unit&&py<=y+243*unit){showIntegration();return true;}
+        if(tab==0&&px>=left&&px<=right&&py>=y+370*unit&&py<=y+402*unit){showPresets();return true;}
+        if(tab==2&&px>=right-65*unit&&px<=right&&py>=y+322*unit&&py<=y+348*unit){performanceMode=!performanceMode;prefs.edit().putBoolean("performanceMode",performanceMode).apply();if(sampler!=null)sampler.setInterval(performanceMode?4000:1000);invalidate();return true;}
         if(tab==6&&px>=left&&px<=right&&py>=y+180*unit&&py<=y+224*unit){beginHudEditor();return true;}
         if(tab==5&&px>=left&&px<=right){
           if(py>=y+106*unit&&py<=y+140*unit){buttonReturn=Math.max(0,Math.min(3,(int)((px-left)/((right-left)/4))));save();invalidate();return true;}
